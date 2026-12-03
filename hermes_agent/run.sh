@@ -30,8 +30,36 @@ fi
 from pathlib import Path
 import json
 import re
+from io import StringIO
 
-import yaml
+# Upstream moved the venv from PyYAML to ruamel.yaml; accept either so this
+# survives the next swap instead of dying on ImportError at container start.
+try:
+    import yaml as _pyyaml
+
+    def load_yaml(text):
+        return _pyyaml.safe_load(text)
+
+    def dump_yaml(data):
+        return _pyyaml.safe_dump(data, sort_keys=False, allow_unicode=False)
+except ImportError:
+    try:
+        from ruamel.yaml import YAML
+    except ImportError as exc:
+        raise SystemExit(
+            "FATAL: no YAML library in /opt/hermes/.venv (need PyYAML or ruamel.yaml)"
+        ) from exc
+
+    _ruamel = YAML(typ="safe")
+    _ruamel.default_flow_style = False
+
+    def load_yaml(text):
+        return _ruamel.load(text)
+
+    def dump_yaml(data):
+        stream = StringIO()
+        _ruamel.dump(data, stream)
+        return stream.getvalue()
 
 home = Path('/data')
 options = json.loads((home / 'options.json').read_text(encoding='utf-8'))
@@ -40,7 +68,7 @@ env_path = home / '.env'
 
 config = {}
 if config_path.exists():
-    loaded = yaml.safe_load(config_path.read_text(encoding='utf-8'))
+    loaded = load_yaml(config_path.read_text(encoding='utf-8'))
     if isinstance(loaded, dict):
         config = loaded
 
@@ -71,7 +99,7 @@ agent['gateway_timeout'] = gateway_timeout
 display = config.setdefault('display', {})
 display['compact'] = True
 
-config_text = yaml.safe_dump(config, sort_keys=False, allow_unicode=False)
+config_text = dump_yaml(config)
 config_path.write_text(config_text, encoding='utf-8')
 
 managed = {
