@@ -1,5 +1,5 @@
 name: Hermes Agent
-version: "0.23.6-5"
+version: "0.23.6-6"
 slug: hermes_agent
 description: Run Hermes Agent as a Home Assistant add-on using the official Hermes image (community fork; base bumped to v0.23.6, terminal off by default, ttyd checksum-verified).
 url: https://github.com/NousResearch/hermes-agent
@@ -12,6 +12,12 @@ init: false
 ingress: true
 ingress_port: 9119
 ingress_stream: true
+# Publish the dashboard/desktop backend on the LAN so Hermes Desktop (and the
+# Webapp) can attach to it. Only useful with desktop_session_token set.
+ports:
+  9120/tcp: 9120
+ports_description:
+  9120/tcp: Hermes desktop/webapp backend (token-protected)
 panel_title: Hermes Agent
 panel_icon: mdi:robot-outline
 panel_admin: true
@@ -28,6 +34,7 @@ options:
   openai_api_key: ""
   enable_dashboard_tui: false
   enable_terminal: false
+  desktop_session_token: ""
   gateway_timeout: 1800
 schema:
   timezone: str
@@ -40,4 +47,5 @@ schema:
   openai_api_key: password?
   enable_dashboard_tui: bool?
   enable_terminal: bool?
+  desktop_session_token: password?
   gateway_timeout: int(0,86400)?

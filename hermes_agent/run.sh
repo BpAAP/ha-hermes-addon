@@ -149,8 +149,30 @@ PY
 )"
 export TZ
 export HERMES_DASHBOARD=1
-export HERMES_DASHBOARD_HOST=127.0.0.1
 export HERMES_DASHBOARD_PORT=9120
+
+# Hermes Desktop / the Webapp attach to the dashboard backend over HTTP with a
+# session token (the documented token-only deployment). That needs a reachable
+# bind, so only go non-loopback when a token is configured -- otherwise keep it
+# on loopback where ingress is the only way in.
+DESKTOP_TOKEN="$("${HERMES_PYTHON}" - <<'PY'
+import json
+from pathlib import Path
+
+options = json.loads(Path('/data/options.json').read_text(encoding='utf-8'))
+print((options.get('desktop_session_token') or '').strip())
+PY
+)"
+
+if [ -n "${DESKTOP_TOKEN}" ]; then
+  export HERMES_DASHBOARD_HOST=0.0.0.0
+  export HERMES_DASHBOARD_SESSION_TOKEN="${DESKTOP_TOKEN}"
+  echo "[hermes-addon] desktop backend exposed on 0.0.0.0:9120 (session token set)"
+else
+  export HERMES_DASHBOARD_HOST=127.0.0.1
+  echo "[hermes-addon] desktop backend loopback-only (no desktop_session_token)"
+fi
+
 export API_SERVER_ENABLED=true
 export API_SERVER_HOST=127.0.0.1
 export API_SERVER_KEY="$(tr -d '\r\n' < "${INTERNAL_API_KEY_FILE}")"
