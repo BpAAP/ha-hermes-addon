@@ -12,6 +12,11 @@ if [ ! -f "${OPTIONS_FILE}" ]; then
   exit 1
 fi
 
+# First line of every run: which build is actually executing. Version drift
+# between the store, the built image and the running container is invisible
+# otherwise, and every wrong guess costs a full rebuild cycle.
+echo "[hermes-addon] build ${ADDON_VERSION:-unknown} starting"
+
 mkdir -p "${WORKSPACE_DIR}"
 mkdir -p "${HERMES_DATA_DIR}/nginx/body" "${HERMES_DATA_DIR}/nginx/proxy" "${HERMES_DATA_DIR}/nginx/fastcgi" "${HERMES_DATA_DIR}/nginx/uwsgi" "${HERMES_DATA_DIR}/nginx/scgi"
 

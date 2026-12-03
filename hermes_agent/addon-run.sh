@@ -19,9 +19,14 @@ shutdown() {
 trap shutdown INT TERM
 
 if [ "${ENABLE_TERMINAL:-true}" = "true" ]; then
+  touch /data/.terminal_enabled
   echo "Starting web terminal on internal port 7681"
   ttyd -W -i 127.0.0.1 -p 7681 -b /terminal bash -l &
   TTYD_PID=$!
+else
+  # nginx uses this flag to answer /terminal/ with 404 instead of proxying to a
+  # dead port and returning a confusing 502.
+  rm -f /data/.terminal_enabled
 fi
 
 echo "Starting ingress nginx on port 9119"

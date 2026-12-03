@@ -37,6 +37,10 @@ LABEL \
   io.hass.arch="${BUILD_ARCH}"
 
 ENV HERMES_HOME=/data
+# Stamped so the add-on log states which build is actually running; version
+# drift between the store, the built image and the container is otherwise
+# invisible and costs a debugging round trip every time.
+ENV ADDON_VERSION=${BUILD_VERSION}
 
 COPY ingress.conf /etc/nginx/nginx.conf
 COPY landing.html /usr/share/nginx/html/index.html
