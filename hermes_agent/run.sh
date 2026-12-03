@@ -31,9 +31,24 @@ path.chmod(0o600)
 PY
 fi
 
+# Desktop/Webapp access token. Read before the config merge, because the merge
+# decides whether the Webapp binds to a reachable address or stays on loopback.
+DESKTOP_TOKEN="$("${HERMES_PYTHON}" - <<'PY'
+import json
+from pathlib import Path
+
+options = json.loads(Path('/data/options.json').read_text(encoding='utf-8'))
+print((options.get('desktop_session_token') or '').strip())
+PY
+)"
+
+if [ -n "${DESKTOP_TOKEN}" ]; then DESKTOP_BIND="0.0.0.0"; else DESKTOP_BIND="127.0.0.1"; fi
+export DESKTOP_BIND
+
 "${HERMES_PYTHON}" - <<'PY'
 from pathlib import Path
 import json
+import os
 import re
 from io import StringIO
 
@@ -104,6 +119,13 @@ agent['gateway_timeout'] = gateway_timeout
 display = config.setdefault('display', {})
 display['compact'] = True
 
+# v0.23.6 serves the desktop/Webapp backend from webapp.* settings; the older
+# HERMES_DASHBOARD env switch alone no longer starts anything on 9120.
+webapp = config.setdefault('webapp', {})
+webapp['enabled'] = True
+webapp['port'] = 9120
+webapp['host'] = os.environ.get('DESKTOP_BIND', '127.0.0.1')
+
 config_text = dump_yaml(config)
 config_path.write_text(config_text, encoding='utf-8')
 
@@ -151,26 +173,13 @@ export TZ
 export HERMES_DASHBOARD=1
 export HERMES_DASHBOARD_PORT=9120
 
-# Hermes Desktop / the Webapp attach to the dashboard backend over HTTP with a
-# session token (the documented token-only deployment). That needs a reachable
-# bind, so only go non-loopback when a token is configured -- otherwise keep it
-# on loopback where ingress is the only way in.
-DESKTOP_TOKEN="$("${HERMES_PYTHON}" - <<'PY'
-import json
-from pathlib import Path
-
-options = json.loads(Path('/data/options.json').read_text(encoding='utf-8'))
-print((options.get('desktop_session_token') or '').strip())
-PY
-)"
+export HERMES_DASHBOARD_HOST="${DESKTOP_BIND}"
 
 if [ -n "${DESKTOP_TOKEN}" ]; then
-  export HERMES_DASHBOARD_HOST=0.0.0.0
   export HERMES_DASHBOARD_SESSION_TOKEN="${DESKTOP_TOKEN}"
-  echo "[hermes-addon] desktop backend exposed on 0.0.0.0:9120 (session token set)"
+  echo "[hermes-addon] webapp on 0.0.0.0:9120 with session token (desktop access enabled)"
 else
-  export HERMES_DASHBOARD_HOST=127.0.0.1
-  echo "[hermes-addon] desktop backend loopback-only (no desktop_session_token)"
+  echo "[hermes-addon] webapp on 127.0.0.1:9120 only (set desktop_session_token to expose it)"
 fi
 
 export API_SERVER_ENABLED=true

@@ -31,6 +31,20 @@ RUN set -eu; \
     install -m 0755 "ttyd.${ARCH}" /usr/local/bin/ttyd; \
     rm -f "ttyd.${ARCH}" SHA256SUMS ttyd.sha256
 
+# The Webapp bundle -- the process that actually listens on 9120 -- is built
+# from source on demand, and the repo's preinstall hook refuses any pnpm other
+# than the exact one pinned in pm/lock.json. Ship that pnpm (and node on PATH)
+# so `hermes webapp` can build the bundle itself at startup.
+ARG PNPM_VERSION=12.15.0
+ENV PATH=/opt/hermes/tools/node-26.12.1-linux-arm64/bin:${PATH}
+RUN set -eu; \
+    NPM_BIN="$(command -v npm || true)"; \
+    if [ -z "${NPM_BIN}" ]; then \
+      NPM_BIN=/opt/hermes/tools/node-26.12.1-linux-arm64/lib/node_modules/npm/bin/npm-cli.js; \
+    fi; \
+    node "${NPM_BIN}" install -g "pnpm@${PNPM_VERSION}"; \
+    pnpm --version
+
 LABEL \
   io.hass.version="${BUILD_VERSION}" \
   io.hass.type="app" \
