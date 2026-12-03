@@ -174,19 +174,26 @@ fi
 
 export ENABLE_TERMINAL
 
-# HA add-ons run as root (config.yaml declares no `user:` mapping). Current
-# Hermes images refuse `gateway run` as root by default, because it can leave
-# root-owned files in the data dir. Inside a Supervisor-managed add-on /data is
-# ours alone, so opt in explicitly instead of dropping to the hermes user, which
-# the Supervisor would not chown for us.
+# HA add-ons run as root (config.yaml declares no `user:` mapping) and the
+# Supervisor will not chown /data for us, so stay root and opt in explicitly.
 export HERMES_ALLOW_ROOT_GATEWAY=1
 
-# entrypoint.sh is the legacy shim in current images (entrypoint-dispatch.sh is
-# the new default). The add-on needs /run.sh to stay PID 1 so nginx and ttyd are
-# started before the agent, so we keep the shim and fall back if it disappears.
-if [ -x /opt/hermes/docker/entrypoint.sh ]; then
-  exec /opt/hermes/docker/entrypoint.sh /addon-run.sh
+# v0.23.6 moved bootstrap into s6-overlay, and neither stock path fits an add-on:
+#   * docker/entrypoint.sh is now a shim that calls stage2-hook.sh WITHOUT
+#     putting s6's helpers on PATH -> "s6-setuidgid: not found".
+#   * docker/entrypoint-dispatch.sh hands PID 1 to /init and then drops to the
+#     hermes user, which cannot read the 0600 API key or write the nginx logs
+#     this add-on creates as root.
+# So run the same bootstrap the dispatcher's non-PID-1 fallback runs, with the
+# helpers on PATH, and stay root. nginx, ttyd and the gateway then start exactly
+# as the pre-s6 wrapper expected.
+export PATH="/command:/package/admin/s6/command:/opt/hermes/.venv/bin:${PATH}"
+
+if [ -x /opt/hermes/docker/stage2-hook.sh ]; then
+  /opt/hermes/docker/stage2-hook.sh \
+    || echo "[hermes-addon] WARN: stage2 bootstrap returned non-zero; continuing" >&2
+else
+  echo "[hermes-addon] WARN: no stage2-hook.sh in image; skipping bootstrap" >&2
 fi
 
-echo "WARN: /opt/hermes/docker/entrypoint.sh not found, exec'ing /addon-run.sh directly" >&2
 exec /addon-run.sh
