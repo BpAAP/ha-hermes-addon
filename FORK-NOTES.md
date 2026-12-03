@@ -1,0 +1,59 @@
+# Fork notes — what differs from `diegaccio/ha-hermes-addon`
+
+Upstream: https://github.com/diegaccio/ha-hermes-addon (MIT, last commit 2026-05-11)
+This fork exists because upstream is pinned to `v2026.5.7` and has not moved since May 2026.
+
+## Delta
+
+| Change | Reason |
+|---|---|
+| Base image `v2026.5.7` → `v0.23.6`, pinned by multi-arch index digest | Upstream tag is ~7 months stale. Digest pin stops the tag moving under a rebuild. Index digest `sha256:0baca7f8…579b` resolves per-arch (amd64 `1baa7699…`, arm64 `33e18b96…`). |
+| `enable_terminal` default `true` → `false` | The web terminal is `ttyd -W bash -l`: a writable root shell served through ingress to any authenticated HA session. Opt in, don't ship it on. |
+| `panel_admin: true` made explicit | Sidebar panel is admin-only. Explicit rather than relying on the Supervisor default. |
+| ttyd download verified against published `SHA256SUMS` | Was `curl` → `chmod +x`, no verification. Upstream publishes `SHA256SUMS` for 1.7.7, so the build now fails loudly on a tampered or truncated asset (`ttyd.aarch64: OK`). |
+| `HERMES_ALLOW_ROOT_GATEWAY=1` | **Blocker.** Current images refuse `hermes gateway run` as root, and HA add-ons run as root unless `user:` is declared. Without this the add-on starts and the agent exits immediately. |
+| Entrypoint fallback | `docker/entrypoint.sh` is now the *legacy* shim (`entrypoint-dispatch.sh` is the default). The add-on needs `/run.sh` to stay PID 1 so nginx+ttyd start first, so the shim is kept, with a fallback if it is removed. |
+| `curl` / `ca-certificates` added to the apt layer | The base image has curl, but not guaranteed at the pinned tag; explicit is cheaper than a surprise. |
+
+Unchanged on purpose: **no `map:`**, no `hassio_api`, no `homeassistant_api`, no
+`privileged`/`full_access`/`host_*`/`docker_api`. The add-on cannot read `/config`
+or `.storage/auth`, and it has no Supervisor token.
+
+## Firewall / exposure
+
+nginx listens on 9119 and allows only `127.0.0.1`, `::1`, `172.30.32.2`
+(the Supervisor ingress proxy) — everything else is `deny all`. ttyd binds
+`127.0.0.1:7681`. Nothing is exposed on the LAN.
+
+The dashboard is bound to `127.0.0.1:9120` (`HERMES_DASHBOARD_HOST=127.0.0.1`),
+so the dashboard's own auth gate does **not** engage — the docs require a
+non-loopback bind *and* a registered auth provider. Its only protection is
+ingress auth. Treat it as "anyone with an HA login can talk to the agent".
+
+## Acceptance tests (run on the Pi, in this order)
+
+1. `docker run --rm --platform linux/arm64 --entrypoint sh nousresearch/hermes-agent:v0.23.6 -c 'find /opt/hermes/.venv -name "*aarch64*.so" | wc -l'`
+   → must be non-zero. Reportedly the published arm64 image shipped x86_64 wheels
+   (issue #74554). **If this fails, stop: the fork is pointless.**
+2. Add the repo → Add-on Store shows `0.23.6-1` → Install. Watch the build log for
+   `ttyd.aarch64: OK`.
+3. Start → logs show nginx on 9119 + gateway, and no "refused to run as root" error.
+4. Ingress panel loads; `/dashboard/` renders; assets load (the May commits were
+   all base-path fixes, so this is the most likely place the bump breaks).
+5. `/terminal/` returns 404/403 with `enable_terminal: false`.
+6. From another LAN host: `nc -zv <pi> 9119` must fail.
+7. Set an API key, ask one question end-to-end.
+8. Restart the add-on → `/data` survived (config, sessions).
+9. `docker stats` for the add-on — expect a few hundred MB idle.
+
+If step 4 breaks, the fix is in `ingress.conf`: the `/dashboard/` route rewrites
+the served HTML to the ingress-prefixed base path, and that HTML is upstream's.
+
+## Follow-ups not done here
+
+- `model_provider` list is May's (`auto|openrouter|anthropic|gemini|custom`).
+  v0.23.6 supports more providers; `auto` + the right key still works, but the
+  dropdown is behind. Widen the `schema` list if you want the newer ones.
+- Upstream publishes images faster than this fork will be updated. Consider a
+  scheduled job that bumps `HERMES_IMAGE` + `version` when a new stable tag lands.
+- `hermes update` does not apply to Docker installs — updates are new images.
