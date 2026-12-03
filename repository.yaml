@@ -1,5 +1,3 @@
 name: Hermes Agent Home Assistant Add-ons (fork)
-# CHANGE ME: this must be the URL of YOUR repo, or the Add-on Store cannot
-# fetch the add-on. Supervisor resolves this against the actual git remote.
 url: https://github.com/BpAAP/ha-hermes-addon
-maintainer: Diego Cattaneo (upstream) / fork maintainer
+maintainer: Benedek Papp (fork of diegaccio/ha-hermes-addon)
