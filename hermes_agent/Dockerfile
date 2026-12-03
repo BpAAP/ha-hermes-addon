@@ -16,17 +16,20 @@ RUN apt-get update \
 # ttyd is only executed when the user opts into the web terminal, but it is
 # installed as root and served through ingress, so verify it against the
 # SHA256SUMS published alongside the release rather than trusting the download.
+# NB: the file must keep the release asset's name (ttyd.${ARCH}), because that
+# is the name SHA256SUMS lists -- renaming it makes `sha256sum -c` fail to find it.
 ARG TTYD_VERSION=1.7.7
 ARG TARGETARCH
 RUN set -eu; \
     ARCH="$(echo "${TARGETARCH:-$(dpkg --print-architecture)}" | sed 's|arm64|aarch64|;s|amd64|x86_64|')"; \
     base="https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION}"; \
-    curl -fsSL --retry 3 --retry-all-errors -o /tmp/ttyd "${base}/ttyd.${ARCH}"; \
-    curl -fsSL --retry 3 --retry-all-errors -o /tmp/SHA256SUMS "${base}/SHA256SUMS"; \
-    cd /tmp && grep -E " ttyd\.${ARCH}\$" SHA256SUMS > ttyd.sha256 \
-    && sha256sum -c ttyd.sha256; \
-    install -m 0755 /tmp/ttyd /usr/local/bin/ttyd; \
-    rm -f /tmp/ttyd /tmp/SHA256SUMS /tmp/ttyd.sha256
+    cd /tmp; \
+    curl -fsSL --retry 3 --retry-all-errors -o "ttyd.${ARCH}" "${base}/ttyd.${ARCH}"; \
+    curl -fsSL --retry 3 --retry-all-errors -o SHA256SUMS "${base}/SHA256SUMS"; \
+    grep -E " ttyd\.${ARCH}\$" SHA256SUMS > ttyd.sha256; \
+    sha256sum -c ttyd.sha256; \
+    install -m 0755 "ttyd.${ARCH}" /usr/local/bin/ttyd; \
+    rm -f "ttyd.${ARCH}" SHA256SUMS ttyd.sha256
 
 LABEL \
   io.hass.version="${BUILD_VERSION}" \
