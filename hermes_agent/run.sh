@@ -225,6 +225,14 @@ export HERMES_ALLOW_ROOT_GATEWAY=1
 # as the pre-s6 wrapper expected.
 export PATH="/command:/package/admin/s6/command:/opt/hermes/.venv/bin:${PATH}"
 
+# stage2 drops to the unprivileged hermes user for its default-plugin,
+# provider-staging and config-backup passes, while this wrapper runs the
+# gateway as root. Re-own those dirs first so root-created files don't make
+# the passes fail with EACCES on boot.
+for d in /data/plugins /data/runtime /data/backups/config; do
+  if [ -e "$d" ]; then chown -R hermes:hermes "$d" 2>/dev/null || true; fi
+done
+
 if [ -x /opt/hermes/docker/stage2-hook.sh ]; then
   /opt/hermes/docker/stage2-hook.sh \
     || echo "[hermes-addon] WARN: stage2 bootstrap returned non-zero; continuing" >&2
