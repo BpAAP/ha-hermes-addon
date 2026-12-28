@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2-1
+
+- Rebase on `nousresearch/hermes-agent:v1.1.2`, pinned by multi-arch index digest
+- Drop the runtime pnpm/Node install layer: v1.1.2 ships the prebuilt Desktop/Webapp bundle
+- Set `HERMES_WRITE_SAFE_ROOT=/data` to match the HA data volume (upstream defaults to `/opt/data`)
+- Pass `--no-supervise` to `hermes gateway run`; v1.1.x otherwise redirects to the s6 supervised slot when it detects s6
+
 ## 2026.5.7-20
 
 - Fix the full dashboard router basename by injecting the real ingress `/dashboard` prefix into the served HTML

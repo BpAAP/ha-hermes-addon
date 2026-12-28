@@ -1,8 +1,8 @@
 ARG BUILD_VERSION=dev
 ARG BUILD_ARCH=amd64
-# Pinned by tag AND multi-arch index digest (v0.23.6, index resolved 2026-12-02).
+# Pinned by tag AND multi-arch index digest (v1.1.2, index resolved 2026-12-28).
 # Bump both together. Override with --build-arg HERMES_IMAGE=...
-ARG HERMES_IMAGE=nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+ARG HERMES_IMAGE=nousresearch/hermes-agent:v1.1.2@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312
 FROM ${HERMES_IMAGE}
 
 ARG BUILD_VERSION
@@ -31,19 +31,9 @@ RUN set -eu; \
     install -m 0755 "ttyd.${ARCH}" /usr/local/bin/ttyd; \
     rm -f "ttyd.${ARCH}" SHA256SUMS ttyd.sha256
 
-# The Webapp bundle -- the process that actually listens on 9120 -- is built
-# from source on demand, and the repo's preinstall hook refuses any pnpm other
-# than the exact one pinned in pm/lock.json. Ship that pnpm (and node on PATH)
-# so `hermes webapp` can build the bundle itself at startup.
-ARG PNPM_VERSION=12.15.0
-ENV PATH=/opt/hermes/tools/node-26.12.1-linux-arm64/bin:${PATH}
-RUN set -eu; \
-    NPM_BIN="$(command -v npm || true)"; \
-    if [ -z "${NPM_BIN}" ]; then \
-      NPM_BIN=/opt/hermes/tools/node-26.12.1-linux-arm64/lib/node_modules/npm/bin/npm-cli.js; \
-    fi; \
-    node "${NPM_BIN}" install -g "pnpm@${PNPM_VERSION}"; \
-    pnpm --version
+# v1.1.2 bakes the browser-hosted Desktop (Webapp) bundle at build time into
+# /opt/hermes/apps/desktop/dist-webapp, so the runtime image needs neither
+# pnpm nor a hard-coded Node toolchain from this add-on.
 
 LABEL \
   io.hass.version="${BUILD_VERSION}" \
@@ -51,6 +41,10 @@ LABEL \
   io.hass.arch="${BUILD_ARCH}"
 
 ENV HERMES_HOME=/data
+# Upstream defaults this to /opt/data (its VOLUME). HA mounts the persistent
+# add-on data at /data, so without overriding it the built-in file tools treat
+# /data/workspace as outside the safe write root.
+ENV HERMES_WRITE_SAFE_ROOT=/data
 # Stamped so the add-on log states which build is actually running; version
 # drift between the store, the built image and the container is otherwise
 # invisible and costs a debugging round trip every time.

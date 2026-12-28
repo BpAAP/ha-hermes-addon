@@ -34,4 +34,7 @@ nginx -g 'daemon off;' &
 NGINX_PID=$!
 
 echo "Starting Hermes gateway with dashboard on internal port 9120"
-exec hermes gateway run
+# This wrapper bypasses s6-overlay (PID 1 is the gateway, not s6-svscan).
+# v1.1.x redirects a bare `gateway run` to the supervised s6 slot when it
+# detects one; --no-supervise keeps the historical foreground behaviour.
+exec hermes gateway run --no-supervise
